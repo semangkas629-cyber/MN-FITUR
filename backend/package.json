@@ -1,0 +1,1 @@
+{"name":"mn-fitur-pairing-api","version":"0.1.0","private":true,"description":"MVP HTTPS pairing API for MN FITUR","main":"server.js","scripts":{"start":"node server.js","test":"node --test"},"engines":{"node":">=20"}}
