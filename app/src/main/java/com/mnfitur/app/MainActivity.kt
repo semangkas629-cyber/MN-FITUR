@@ -379,17 +379,26 @@ private fun MnFiturApp() {
                                     .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
                                     .build()
                                 GmsBarcodeScanning.getClient(context, options).startScan()
-                                    .addOnSuccessListener { barcode ->
-                                        val scanned = barcode.rawValue.orEmpty().filter(Char::isDigit).take(6)
-                                        if (scanned.length == 6) {
-                                            enteredCode = scanned
-                                            apiStatus = "QR berhasil dibaca. Periksa kode lalu tekan Kirim permintaan bergabung."
-                                        } else {
-                                            apiStatus = "QR tidak berisi kode undangan MN FITUR 6 digit."
-                                        }
-                                    }
-                                    .addOnCanceledListener { apiStatus = "Pemindaian QR dibatalkan." }
-                                    .addOnFailureListener { error ->
+    .addOnSuccessListener { barcode: Barcode ->
+        val scanned = barcode.getRawValue()
+            .orEmpty()
+            .filter(Char::isDigit)
+            .take(6)
+
+        if (scanned.length == 6) {
+            enteredCode = scanned
+            apiStatus = "QR berhasil dibaca. Periksa kode lalu tekan Kirim permintaan bergabung."
+        } else {
+            apiStatus = "QR tidak berisi kode undangan MN FITUR 6 digit."
+        }
+    }
+    .addOnCanceledListener {
+        apiStatus = "Pemindaian QR dibatalkan."
+    }
+    .addOnFailureListener { error: Exception ->
+        apiStatus = error.localizedMessage
+            ?: "Pemindai QR tidak dapat dijalankan."
+    }
                                         apiStatus = error.localizedMessage ?: "Pemindai QR tidak dapat dijalankan."
                                     }
                             }) {
