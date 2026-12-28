@@ -378,28 +378,32 @@ private fun MnFiturApp() {
                                 val options = GmsBarcodeScannerOptions.Builder()
                                     .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
                                     .build()
+                                val scanner = GmsBarcodeScanning.getClient(context, options)
+                                scanner.startScan()
+                                    .addOnSuccessListener(
+                                        com.google.android.gms.tasks.OnSuccessListener<Barcode> { barcode ->
+                                            val scanned = barcode.getRawValue()
+                                                ?.filter(Char::isDigit)
+                                                ?.take(6)
+                                                .orEmpty()
 
-                                GmsBarcodeScanning.getClient(context, options).startScan()
-                                    .addOnSuccessListener { barcode ->
-                                        val scanned = barcode.rawValue
-                                            .orEmpty()
-                                            .filter(Char::isDigit)
-                                            .take(6)
-
-                                        if (scanned.length == 6) {
-                                            enteredCode = scanned
-                                            apiStatus = "QR berhasil dibaca. Periksa kode lalu tekan Kirim permintaan bergabung."
-                                        } else {
-                                            apiStatus = "QR tidak berisi kode undangan MN FITUR 6 digit."
+                                            if (scanned.length == 6) {
+                                                enteredCode = scanned
+                                                apiStatus = "QR berhasil dibaca. Periksa kode lalu tekan Kirim permintaan bergabung."
+                                            } else {
+                                                apiStatus = "QR tidak berisi kode undangan MN FITUR 6 digit."
+                                            }
                                         }
-                                    }
+                                    )
                                     .addOnCanceledListener {
                                         apiStatus = "Pemindaian QR dibatalkan."
                                     }
-                                    .addOnFailureListener { error ->
-                                        apiStatus = error.localizedMessage
-                                            ?: "Pemindai QR tidak dapat dijalankan."
-                                    }
+                                    .addOnFailureListener(
+                                        com.google.android.gms.tasks.OnFailureListener { error ->
+                                            apiStatus = error.message
+                                                ?: "Pemindai QR tidak dapat dijalankan."
+                                        }
+                                    )
                             }) {
                                 Icon(Icons.Default.QrCodeScanner, contentDescription = "Pindai QR undangan")
                             }
