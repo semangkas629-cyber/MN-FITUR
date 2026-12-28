@@ -40,8 +40,8 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.google.zxing.qrcode.QRCodeWriter
-import com.google.android.gms.code.scanning.GmsBarcodeScannerOptions
-import com.google.android.gms.code.scanning.GmsBarcodeScanning
+import com.google.android.gms.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.android.gms.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 
 class MainActivity : ComponentActivity() {
@@ -103,7 +103,7 @@ private fun readHourlyUsage(context: Context): List<HourUsage> {
     val buckets = manager.queryUsageStats(UsageStatsManager.INTERVAL_HOURLY, start, end).orEmpty()
         .groupBy { (it.beginTime / TimeUnit.HOURS.toMillis(1)) * TimeUnit.HOURS.toMillis(1) }
     return (0 until 48).map { offset ->
-        val hourStart = (end / TimeUnit.HOURS.toMillis(1)) * TimeUnit.HOURS.toMillis(1) - TimeUnit.HOURS.toMillis(47 - offset)
+        val hourStart = (end / TimeUnit.HOURS.toMillis(1)) * TimeUnit.HOURS.toMillis(1) - TimeUnit.HOURS.toMillis((47 - offset).toLong())
         HourUsage(hourStart, buckets[hourStart].orEmpty().sumOf { it.totalTimeInForeground }.coerceIn(0L, 3_600_000L))
     }
 }
