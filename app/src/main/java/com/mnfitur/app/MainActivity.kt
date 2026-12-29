@@ -101,7 +101,7 @@ private fun readHourlyUsage(context: Context): List<HourUsage> {
     val end = System.currentTimeMillis()
     val start = end - TimeUnit.HOURS.toMillis(48)
     val buckets = manager.queryUsageStats(UsageStatsManager.INTERVAL_HOURLY, start, end).orEmpty()
-        .groupBy { (it.beginTime / TimeUnit.HOURS.toMillis(1)) * TimeUnit.HOURS.toMillis(1) }
+        .groupBy { (it.lastTimeUsed / TimeUnit.HOURS.toMillis(1)) * TimeUnit.HOURS.toMillis(1) }
     return (0 until 48).map { offset ->
         val hourStart = (end / TimeUnit.HOURS.toMillis(1)) * TimeUnit.HOURS.toMillis(1) - TimeUnit.HOURS.toMillis((47 - offset).toLong())
         HourUsage(hourStart, buckets[hourStart].orEmpty().sumOf { it.totalTimeInForeground }.coerceIn(0L, 3_600_000L))
