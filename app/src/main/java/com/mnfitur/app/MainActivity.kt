@@ -40,8 +40,8 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.google.zxing.qrcode.QRCodeWriter
-import com.google.android.gms.code.scanning.GmsBarcodeScannerOptions
-import com.google.android.gms.code.scanning.GmsBarcodeScanning
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 
 class MainActivity : ComponentActivity() {
@@ -100,10 +100,10 @@ private fun readHourlyUsage(context: Context): List<HourUsage> {
     val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
     val end = System.currentTimeMillis()
     val start = end - TimeUnit.HOURS.toMillis(48)
-    val buckets = manager.queryUsageStats(UsageStatsManager.INTERVAL_HOURLY, start, end).orEmpty()
-        .groupBy { (it.beginTime / TimeUnit.HOURS.toMillis(1)) * TimeUnit.HOURS.toMillis(1) }
+    val buckets = manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, end).orEmpty()
+        .groupBy { (it.lastTimeUsed / TimeUnit.HOURS.toMillis(1)) * TimeUnit.HOURS.toMillis(1) }
     return (0 until 48).map { offset ->
-        val hourStart = (end / TimeUnit.HOURS.toMillis(1)) * TimeUnit.HOURS.toMillis(1) - TimeUnit.HOURS.toMillis(47 - offset)
+        val hourStart = (end / TimeUnit.HOURS.toMillis(1)) * TimeUnit.HOURS.toMillis(1) - TimeUnit.HOURS.toMillis((47 - offset).toLong())
         HourUsage(hourStart, buckets[hourStart].orEmpty().sumOf { it.totalTimeInForeground }.coerceIn(0L, 3_600_000L))
     }
 }
@@ -378,27 +378,32 @@ private fun MnFiturApp() {
                                 val options = GmsBarcodeScannerOptions.Builder()
                                     .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
                                     .build()
-                                GmsBarcodeScanning.getClient(context, options).startScan()
-    .addOnSuccessListener { barcode: Barcode ->
-        val scanned = barcode.getRawValue()
-            .orEmpty()
-            .filter(Char::isDigit)
-            .take(6)
+                                val scanner = GmsBarcodeScanning.getClient(context, options)
+                                scanner.startScan()
+                                    .addOnSuccessListener(
+                                        com.google.android.gms.tasks.OnSuccessListener<Barcode> { barcode ->
+                                            val scanned = barcode.getRawValue()
+                                                ?.filter(Char::isDigit)
+                                                ?.take(6)
+                                                .orEmpty()
 
-        if (scanned.length == 6) {
-            enteredCode = scanned
-            apiStatus = "QR berhasil dibaca. Periksa kode lalu tekan Kirim permintaan bergabung."
-        } else {
-            apiStatus = "QR tidak berisi kode undangan MN FITUR 6 digit."
-        }
-    }
-    .addOnCanceledListener {
-        apiStatus = "Pemindaian QR dibatalkan."
-    }
-    .addOnFailureListener { error: Exception ->
-        apiStatus = error.localizedMessage
-            ?: "Pemindai QR tidak dapat dijalankan."
-    }
+                                            if (scanned.length == 6) {
+                                                enteredCode = scanned
+                                                apiStatus = "QR berhasil dibaca. Periksa kode lalu tekan Kirim permintaan bergabung."
+                                            } else {
+                                                apiStatus = "QR tidak berisi kode undangan MN FITUR 6 digit."
+                                            }
+                                        }
+                                    )
+                                    .addOnCanceledListener {
+                                        apiStatus = "Pemindaian QR dibatalkan."
+                                    }
+                                    .addOnFailureListener(
+                                        com.google.android.gms.tasks.OnFailureListener { error ->
+                                            apiStatus = error.message
+                                                ?: "Pemindai QR tidak dapat dijalankan."
+                                        }
+                                    )
                             }) {
                                 Icon(Icons.Default.QrCodeScanner, contentDescription = "Pindai QR undangan")
                             }
