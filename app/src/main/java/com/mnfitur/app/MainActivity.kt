@@ -98,13 +98,64 @@ private fun readUsage(context: Context): List<UsageRow> {
 
 private fun readHourlyUsage(context: Context): List<HourUsage> {
     val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+    val hourMs = TimeUnit.HOURS.toMillis(1)
     val end = System.currentTimeMillis()
-    val start = end - TimeUnit.HOURS.toMillis(48)
-    val buckets = manager.queryUsageStats(UsageStatsManager.INTERVAL_HOURLY, start, end).orEmpty()
-        .groupBy { (it.lastTimeUsed / TimeUnit.HOURS.toMillis(1)) * TimeUnit.HOURS.toMillis(1) }
-    return (0 until 48).map { offset ->
-        val hourStart = (end / TimeUnit.HOURS.toMillis(1)) * TimeUnit.HOURS.toMillis(1) - TimeUnit.HOURS.toMillis((47 - offset).toLong())
-        HourUsage(hourStart, buckets[hourStart].orEmpty().sumOf { it.totalTimeInForeground }.coerceIn(0L, 3_600_000L))
+    val currentHourStart = (end / hourMs) * hourMs
+    val start = currentHourStart - TimeUnit.HOURS.toMillis(47)
+
+    // UsageStatsManager has no INTERVAL_HOURLY constant. Use UsageEvents and
+    // split each foreground session across the exact hourly boundaries.
+    // Read an extra day of history so an app already open at the start of the
+    // 48-hour window can still be counted from the window boundary.
+    val queryStart = start - TimeUnit.HOURS.toMillis(24)
+    val events = manager.queryEvents(queryStart, end)
+    val foregroundSince = mutableMapOf<String, Long>()
+    val totals = LongArray(48)
+    val event = android.app.usage.UsageEvents.Event()
+
+    fun addSession(packageName: String, sessionStart: Long, sessionEnd: Long) {
+        val clippedStart = maxOf(sessionStart, start)
+        val clippedEnd = minOf(sessionEnd, end)
+        if (clippedEnd <= clippedStart) return
+        var cursor = clippedStart
+        while (cursor < clippedEnd) {
+            val bucketStart = (cursor / hourMs) * hourMs
+            val bucketIndex = ((bucketStart - start) / hourMs).toInt()
+            val nextBoundary = bucketStart + hourMs
+            val segmentEnd = minOf(clippedEnd, nextBoundary)
+            if (bucketIndex in totals.indices) {
+                totals[bucketIndex] += segmentEnd - cursor
+            }
+            cursor = segmentEnd
+        }
+    }
+
+    while (events.hasNextEvent()) {
+        events.getNextEvent(event)
+        val packageName = event.packageName ?: continue
+        when (event.eventType) {
+            android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED -> {
+                // Ignore duplicate resume events for the same package until its
+                // matching pause/stop event closes the current foreground span.
+                if (!foregroundSince.containsKey(packageName)) {
+                    foregroundSince[packageName] = event.timeStamp
+                }
+            }
+            android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED,
+            android.app.usage.UsageEvents.Event.ACTIVITY_STOPPED -> {
+                val sessionStart = foregroundSince.remove(packageName)
+                if (sessionStart != null) addSession(packageName, sessionStart, event.timeStamp)
+            }
+        }
+    }
+
+    // Apps still in the foreground at the end of the query remain active up to now.
+    foregroundSince.forEach { (packageName, sessionStart) ->
+        addSession(packageName, sessionStart, end)
+    }
+
+    return (0 until 48).map { index ->
+        HourUsage(start + index * hourMs, totals[index])
     }
 }
 
